@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slotbook
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: slotbook
+  template:
+    metadata:
+      labels:
+        app: slotbook
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: slotbook:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: slotbook-db
+          env:
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: DJANGO_DEBUG
+              value: "0"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: localhost,127.0.0.1
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: slotbook
+                  key: django-secret-key
+          # Readiness also asks the database, so traffic only reaches pods that can serve it.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+              httpHeaders: &host
+                - name: Host
+                  value: localhost
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders: *host
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

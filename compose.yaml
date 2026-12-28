@@ -1,0 +1,41 @@
+# Local use only. The databases accept any password and publish no ports.
+services:
+  db:
+    image: postgres:17-alpine
+    environment: &db
+      POSTGRES_DB: slotbook
+      POSTGRES_USER: slotbook
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: &ready
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, slotbook]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: {context: ., target: app}
+    depends_on: {db: {condition: service_healthy}}
+    environment: &web
+      POSTGRES_HOST: db
+      POSTGRES_DB: slotbook
+      POSTGRES_USER: slotbook
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    command: [sh, -c, "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind=0.0.0.0:8000 --workers=2 --worker-tmp-dir=/tmp --no-control-socket --access-logfile=-"]
+    ports: ["127.0.0.1:8085:8000"]
+
+  test-db:
+    image: postgres:17-alpine
+    profiles: [test]
+    environment: *db
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: *ready
+
+  test:
+    build: {context: ., target: test}
+    profiles: [test]
+    depends_on: {test-db: {condition: service_healthy}}
+    environment: {<<: *web, POSTGRES_HOST: test-db}
+
+volumes:
+  db:
