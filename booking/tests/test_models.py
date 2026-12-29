@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from booking.models import Booking, Dock, OpeningHours, Site, Slot
+from booking.models import Booking, Carrier, Dock, OpeningHours, Site, Slot
 
 
 def utc(text: str) -> datetime:
@@ -119,9 +119,10 @@ class BookingTest(Fixtures, TestCase):
 
     def setUp(self):
         self.at = self.slot('2027-01-05T08:00', '2027-01-05T08:30')
+        self.carrier = Carrier.objects.create(code='CARRIER-7', name='Carrier 7')
 
     def book(self, **fields):
-        values = dict(slot=self.at, carrier='CARRIER-7', reference='PO-1001', pallets=6)
+        values = dict(slot=self.at, carrier=self.carrier, reference='PO-1001', pallets=6)
         return Booking.objects.create(**(values | fields))
 
     def test_a_new_booking_is_confirmed(self):
@@ -139,10 +140,19 @@ class BookingTest(Fixtures, TestCase):
         self.book(status='cancelled', cancelled_at=now)
 
     def test_codes_are_checked_before_saving(self):
-        for bad in [dict(carrier='Fast Freight BV'), dict(reference='po 1001')]:
-            values = dict(slot=self.at, carrier='C1', reference='R1', pallets=1) | bad
+        for bad in [dict(reference='po 1001'), dict(reference='Fast Freight BV')]:
+            values = dict(slot=self.at, carrier=self.carrier, reference='R1', pallets=1) | bad
             with self.subTest(bad), self.assertRaises(ValidationError):
                 Booking(**values).full_clean()
+
+    def test_a_reference_is_confirmed_in_one_slot_at_a_time(self):
+        self.book()
+        later = self.slot('2027-01-05T09:00', '2027-01-05T09:30')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.book(slot=later)
+        self.book(slot=later, status='cancelled', cancelled_at=utc('2027-01-04T12:00'))
+        other = Carrier.objects.create(code='CARRIER-8', name='Carrier 8')
+        self.book(slot=later, carrier=other)
 
     def test_a_booked_slot_cannot_be_deleted(self):
         self.book()

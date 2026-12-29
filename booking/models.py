@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -143,11 +144,47 @@ class Slot(models.Model):
         return f'{self.dock} {self.starts_at:%Y-%m-%d %H:%M}Z'
 
 
+class Carrier(models.Model):
+    """A haulage company that books slots. Known by a code; people are not stored."""
+
+    code = models.CharField(max_length=20, unique=True, validators=[code_validator])
+    name = models.CharField(max_length=80)
+
+    class Meta:
+        ordering = ['code']
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class CarrierMember(models.Model):
+    """An API user who books for one carrier."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='carrier_member')
+    carrier = models.ForeignKey(Carrier, on_delete=models.PROTECT, related_name='members')
+
+    def __str__(self) -> str:
+        return f'{self.user} @ {self.carrier}'
+
+
+class SitePlanner(models.Model):
+    """An API user who plans one site: sees and cancels every booking there."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='planned_sites')
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name='planners')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'site'], name='planner_once_per_site')]
+
+    def __str__(self) -> str:
+        return f'{self.user} @ {self.site}'
+
+
 class Booking(models.Model):
     """A carrier's delivery booked into a slot.
 
-    The carrier is a company code and the reference is a delivery or order number. No
-    names, phone numbers or other details about people are stored.
+    The reference is a delivery or order number. No names, phone numbers or other details
+    about people are stored.
     """
 
     class Status(models.TextChoices):
@@ -155,7 +192,7 @@ class Booking(models.Model):
         CANCELLED = 'cancelled'
 
     slot = models.ForeignKey(Slot, on_delete=models.PROTECT, related_name='bookings')
-    carrier = models.CharField(max_length=20, validators=[code_validator])
+    carrier = models.ForeignKey(Carrier, on_delete=models.PROTECT, related_name='bookings')
     reference = models.CharField(max_length=20, validators=[code_validator])
     pallets = models.PositiveSmallIntegerField()
     status = models.CharField(max_length=10, choices=Status, default=Status.CONFIRMED)
@@ -174,7 +211,10 @@ class Booking(models.Model):
                 | Q(status='confirmed', cancelled_at__isnull=True),
                 name='booking_cancelled_at_matches_status',
             ),
+            # One delivery is booked once: a reference can be confirmed in one slot at a time.
+            models.UniqueConstraint(fields=['carrier', 'reference'], condition=Q(status='confirmed'),
+                                    name='booking_reference_confirmed_once'),
         ]
 
     def __str__(self) -> str:
-        return f'{self.carrier} {self.reference}'
+        return f'{self.carrier_id} {self.reference}'
