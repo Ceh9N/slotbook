@@ -22,6 +22,8 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.auth',
     'django.contrib.postgres',
+    'rest_framework',
+    'rest_framework.authtoken',
     'booking',
 ]
 
@@ -67,6 +69,36 @@ USE_I18N = False
 # Stored and compared in UTC. Each site has its own time zone for display and opening hours.
 TIME_ZONE = 'UTC'
 USE_TZ = True
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.TokenAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 50,
+    'EXCEPTION_HANDLER': 'booking.api.errors.handle',
+    'UNAUTHENTICATED_USER': None,
+}
+
+
+def env_int(name: str, default: int) -> int:
+    value = os.environ.get(name, '')
+    try:
+        return int(value) if value else default
+    except ValueError:
+        raise ImproperlyConfigured(f'{name} must be a whole number, not {value!r}.') from None
+
+
+# Operational values that are assumptions until an operator confirms them (docs/RULES.md).
+SLOTBOOK = {
+    # Carriers book and cancel up to this many minutes before a slot starts.
+    'BOOKING_CUTOFF_MINUTES': env_int('SLOTBOOK_BOOKING_CUTOFF_MINUTES', 120),
+    # Most pallets one booking can bring: a 13.6 m trailer takes 33 euro pallets.
+    'MAX_PALLETS': env_int('SLOTBOOK_MAX_PALLETS', 33),
+    # How far ahead the slot list can be asked for.
+    'MAX_DAYS_AHEAD': env_int('SLOTBOOK_MAX_DAYS_AHEAD', 60),
+}
 
 LOGGING = {
     'version': 1,

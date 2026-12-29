@@ -5,8 +5,8 @@ site publishes its opening hours in its own time zone; SlotBook turns them
 into slots that are stored in UTC, so a slot means the same moment for the
 site, the carrier and the server, also on the nights the clocks change.
 
-> In progress. Phase 1 of 5: data model, PostgreSQL and time zones.
-> The booking API comes next.
+> In progress. Phase 2 of 5: the booking API with roles.
+> Protection against two requests booking one slot at once comes next.
 
 ## How slots are made
 
@@ -34,6 +34,67 @@ Each slot keeps its real length, and slots never overlap. These choices are
 assumptions; [docs/RULES.md](docs/RULES.md) lists every rule with its source
 and the open questions.
 
+## API
+
+JSON over HTTP with a token: `Authorization: Token <key>`. Times are given
+twice: in UTC (`starts_at`) and on the site's clock (`local_start`).
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /api/me` | anyone | The carrier you book for and the sites you plan. |
+| `GET /api/sites` | anyone | Sites you can see: all for carriers, your own for planners. |
+| `GET /api/sites/{code}/slots?date=&dock=` | anyone | One local day of slots, today by default. |
+| `GET /api/bookings?status=&site=` | anyone | Your carrier's bookings, or every booking at your sites. 50 per page. |
+| `POST /api/bookings` | carriers | Book a slot: `{"slot": 231, "reference": "PO-1001", "pallets": 12}`. |
+| `GET /api/bookings/{id}` | anyone | One booking you can see. |
+| `POST /api/bookings/{id}/cancel` | both | Cancel a booking. |
+
+A carrier sees each slot as `free`, `booked` or `yours`, and whether it can
+still be booked. A planner also sees who booked it:
+
+```json
+{
+  "id": 231, "dock": "D1",
+  "starts_at": "2026-12-30T00:00:00Z", "ends_at": "2026-12-30T00:30:00Z",
+  "local_start": "2026-12-30T01:00:00+01:00", "local_end": "2026-12-30T01:30:00+01:00",
+  "status": "booked", "bookable": false,
+  "booking": {"id": 1, "carrier": "CARRIER-7", "reference": "PO-1001", "pallets": 12}
+}
+```
+
+Rules for booking and cancelling:
+
+- Only carriers book, and always for their own carrier.
+- A slot takes one confirmed booking. A cancelled slot is free again.
+- Carriers book and cancel until 120 minutes before the slot starts.
+  Planners can cancel until the slot ends.
+- A delivery reference is booked in one slot at a time per carrier.
+- A booking brings 1 to 33 pallets.
+
+The cut-off and pallet limit are assumptions, set with
+`SLOTBOOK_BOOKING_CUTOFF_MINUTES` and `SLOTBOOK_MAX_PALLETS`.
+
+Errors always look the same, with a `field` when one input is at fault:
+
+```json
+{"code": "slot_taken", "detail": "This slot is already booked.", "field": "slot"}
+```
+
+| Status | Codes |
+| --- | --- |
+| 400 | `invalid_input`, `invalid_json`, `unknown_slot` |
+| 401 | `not_authenticated` |
+| 403 | `carriers_only` |
+| 404 | `not_found`, also for bookings of other carriers or sites |
+| 409 | `slot_taken`, `too_late`, `dock_closed`, `reference_already_booked`, `already_cancelled`, `slot_over` |
+
+Tokens are made with a command. Usernames are pseudonymous:
+
+```bash
+python manage.py api_user carrier7-api --carrier CARRIER-7
+python manage.py api_user north-planner --site DC-NORTH
+```
+
 ## Data model
 
 | Model | What it is |
@@ -42,7 +103,9 @@ and the open questions.
 | `Dock` | A loading dock at a site. Inactive docks get no new slots. |
 | `OpeningHours` | One stretch of opening hours on one weekday, with a slot length. |
 | `Slot` | A stretch of time at one dock, start and end in UTC. |
-| `Booking` | A carrier code, a delivery reference and a pallet count in a slot; confirmed or cancelled. |
+| `Carrier` | A haulage company, known by its code. |
+| `CarrierMember`, `SitePlanner` | Which API users book for a carrier and which plan a site. |
+| `Booking` | A carrier's delivery reference and pallet count in a slot; confirmed or cancelled. |
 
 PostgreSQL enforces the rules that must never break, also if code has a bug:
 
@@ -52,6 +115,7 @@ PostgreSQL enforces the rules that must never break, also if code has a bug:
   weekday from 0 to 6, with slots of 5 to 720 minutes;
 - a booking has at least one pallet, a known status, and a cancel time
   exactly when it is cancelled;
+- a carrier's reference is confirmed in one slot at a time;
 - a dock with slots and a slot with bookings cannot be deleted.
 
 Bookings hold company codes and references only. No names, phone numbers or
@@ -109,16 +173,20 @@ overlap rule lives in the database. They cover slots on ordinary days and on
 both clock-change nights in Amsterdam and New York, long slots across the
 jump, slots that do not fit before closing, every database constraint,
 comparing instants rather than wall clocks, the length of a local day,
-generating slots again, the command and its errors, the health checks, and
-that the models match the migrations.
+generating slots again, the commands and their errors, the health checks,
+that the models match the migrations, and the API: tokens, what each role
+can see and do, other carriers' bookings answering 404, the cut-off, pallet
+limits from settings, every error code and its shape.
 
 ## Project layout
 
 ```text
 booking/schedule.py         Opening hours to UTC slots, plain Python
 booking/models.py           Sites, docks, hours, slots, bookings and their constraints
-booking/services.py         Slot generation in the database
-booking/management/         generate_slots command
+booking/services.py         Slot generation, booking and cancelling rules
+booking/errors.py           Errors with stable codes
+booking/api/                REST API: views, serializers, error format
+booking/management/         generate_slots and api_user commands
 booking/tests/              Tests
 config/                     Django settings and URLs
 docs/RULES.md               Rules, their source, open questions
@@ -127,7 +195,7 @@ k8s/                        Kubernetes manifests and local-up.sh
 
 ## Tech stack
 
-- Python 3.15, Django 6.1
+- Python 3.15, Django 6.1, Django REST framework 3.18
 - PostgreSQL 17 with `btree_gist`, psycopg 3
 - gunicorn
 - Docker and Kubernetes (kind)
@@ -136,6 +204,8 @@ k8s/                        Kubernetes manifests and local-up.sh
 
 - **PostgreSQL only.** The overlap rule needs range types and GiST indexes,
   so there is no SQLite mode.
-- **No booking yet.** Bookings exist in the database; the API to make and
-  cancel them comes in the next phase.
-- **No sign-in yet.** There is nothing to sign in to so far.
+- **Two bookings at once.** Two carriers who book the same free slot at the
+  same moment can both get it; the check and the insert are not yet atomic.
+  The next phase closes this in the database.
+- **Tokens only.** Tokens are made with a command and do not expire. There
+  is no sign-in page or token rotation yet.

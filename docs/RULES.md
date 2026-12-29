@@ -37,11 +37,26 @@ where it comes from:
 
 | Rule | Source |
 | --- | --- |
-| A booking holds a carrier code, a delivery reference and a number of pallets (at least 1). | A |
+| A booking holds a carrier, a delivery reference and a number of pallets, from 1 to `SLOTBOOK_MAX_PALLETS` (default 33, a full 13.6 m trailer of euro pallets). | A |
+| A slot takes one confirmed booking. | A |
+| A carrier books and cancels until `SLOTBOOK_BOOKING_CUTOFF_MINUTES` (default 120) before the slot starts. | A |
+| A planner can cancel any booking at their site until the slot ends, for example after a no-show. | A |
+| A carrier's delivery reference is confirmed in one slot at a time. The database enforces this. | A |
+| A cancelled slot can be booked again. | A |
 | No names, phone numbers, plates or free text about people are stored. | S: privacy by design |
 | A booking is confirmed or cancelled. A cancelled booking has the time it was cancelled. | A |
 | Demo bookings are flagged `is_simulated`. | S: portfolio standard |
 | A slot with bookings, and a dock with slots, cannot be deleted. | A |
+
+## Who can do what
+
+| Rule | Source |
+| --- | --- |
+| API users sign in with a token. A user books for one carrier, plans one or more sites, or both. | A |
+| Carriers see every site's slots, but only whether a slot is free, booked or theirs. They never see another carrier's bookings. | A |
+| Planners see the bookings at their own sites, with carrier, reference and pallets, and cannot book. | A |
+| A booking the user cannot see answers 404, so its existence is not revealed. | A |
+| Usernames are pseudonymous, such as `carrier7-api`. | S: privacy by design |
 
 ## Open questions
 
@@ -51,4 +66,7 @@ where it comes from:
 4. Should different docks at one site have different hours or slot lengths?
 5. How far ahead should slots be generated, and by a scheduled job or by hand?
 6. What happens to bookings when opening hours change after slots were made?
-7. Is there a maximum number of pallets per slot or per dock?
+7. Is the pallet limit per booking, per slot or per dock, and does it differ by dock?
+8. What is the real cut-off for booking and cancelling, and is it the same for every site?
+9. Should planners book on a carrier's behalf, for example after a phone call?
+10. Should a carrier be able to move a booking to another slot in one step?
