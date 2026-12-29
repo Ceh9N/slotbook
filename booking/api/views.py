@@ -108,5 +108,5 @@ class CancelBooking(APIView):
     def post(self, request, pk):
         who = actor(request)
         booking = get_object_or_404(services.visible_bookings(who), pk=pk)
-        services.cancel(who, booking)
+        booking = services.cancel(who, booking)
         return Response(BookingSerializer(booking).data)

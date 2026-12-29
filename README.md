@@ -5,8 +5,8 @@ site publishes its opening hours in its own time zone; SlotBook turns them
 into slots that are stored in UTC, so a slot means the same moment for the
 site, the carrier and the server, also on the nights the clocks change.
 
-> In progress. Phase 2 of 5: the booking API with roles.
-> Protection against two requests booking one slot at once comes next.
+> In progress. Phase 3 of 5: one slot, one booking, also when requests
+> arrive at the same moment. The screens come next.
 
 ## How slots are made
 
@@ -95,6 +95,28 @@ python manage.py api_user carrier7-api --carrier CARRIER-7
 python manage.py api_user north-planner --site DC-NORTH
 ```
 
+## Two bookings at once
+
+Two carriers can press "book" for the same slot in the same millisecond, on
+two different servers. SlotBook gives one of them the slot and the other a
+`409 slot_taken`, never both. Two things make that so:
+
+1. **A row lock on the slot.** Booking runs in one transaction that starts
+   with `SELECT ... FOR UPDATE` on the slot. A second request for the same
+   slot waits for the first to commit, then sees the booking and answers 409.
+   Requests for different slots do not wait for each other.
+2. **A constraint in the database.** A partial unique index allows one
+   confirmed booking per slot, and one confirmed booking per carrier and
+   delivery reference. If anything gets past the checks, PostgreSQL refuses
+   the insert, and the error is turned into the same 409 with the same code.
+
+Cancelling locks the booking first, so a carrier and a planner who cancel at
+once get one `200` and one `409 already_cancelled`.
+
+Checked with 10 tokens booking one slot at once, split over the two
+Kubernetes replicas: 1 booking, 9 times `409 slot_taken`, and one confirmed
+row in the database.
+
 ## Data model
 
 | Model | What it is |
@@ -115,7 +137,8 @@ PostgreSQL enforces the rules that must never break, also if code has a bug:
   weekday from 0 to 6, with slots of 5 to 720 minutes;
 - a booking has at least one pallet, a known status, and a cancel time
   exactly when it is cancelled;
-- a carrier's reference is confirmed in one slot at a time;
+- a slot has one confirmed booking, and a carrier's reference is confirmed
+  in one slot at a time;
 - a dock with slots and a slot with bookings cannot be deleted.
 
 Bookings hold company codes and references only. No names, phone numbers or
@@ -178,6 +201,14 @@ that the models match the migrations, and the API: tokens, what each role
 can see and do, other carriers' bookings answering 404, the cut-off, pallet
 limits from settings, every error code and its shape.
 
+`test_concurrency.py` sends requests from parallel threads, each with its own
+database connection, released together by a barrier: two and eight carriers
+for one slot, one delivery in two slots, two cancels of one booking, and
+rebooking a freed slot. Each case gives exactly one success. Two more tests
+skip the code's own check to show the database still refuses a second
+booking and the API still answers `slot_taken`. Before the fix, two carriers
+both got the slot and eight got it six times.
+
 ## Project layout
 
 ```text
@@ -204,8 +235,5 @@ k8s/                        Kubernetes manifests and local-up.sh
 
 - **PostgreSQL only.** The overlap rule needs range types and GiST indexes,
   so there is no SQLite mode.
-- **Two bookings at once.** Two carriers who book the same free slot at the
-  same moment can both get it; the check and the insert are not yet atomic.
-  The next phase closes this in the database.
 - **Tokens only.** Tokens are made with a command and do not expire. There
   is no sign-in page or token rotation yet.

@@ -38,7 +38,7 @@ where it comes from:
 | Rule | Source |
 | --- | --- |
 | A booking holds a carrier, a delivery reference and a number of pallets, from 1 to `SLOTBOOK_MAX_PALLETS` (default 33, a full 13.6 m trailer of euro pallets). | A |
-| A slot takes one confirmed booking. | A |
+| A slot takes one confirmed booking. The database enforces this, also for requests at the same moment. | A |
 | A carrier books and cancels until `SLOTBOOK_BOOKING_CUTOFF_MINUTES` (default 120) before the slot starts. | A |
 | A planner can cancel any booking at their site until the slot ends, for example after a no-show. | A |
 | A carrier's delivery reference is confirmed in one slot at a time. The database enforces this. | A |

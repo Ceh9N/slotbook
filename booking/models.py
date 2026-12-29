@@ -211,6 +211,10 @@ class Booking(models.Model):
                 | Q(status='confirmed', cancelled_at__isnull=True),
                 name='booking_cancelled_at_matches_status',
             ),
+            # A slot takes one confirmed booking. The last line of defence against two
+            # requests that book the same slot at the same moment.
+            models.UniqueConstraint(fields=['slot'], condition=Q(status='confirmed'),
+                                    name='booking_one_confirmed_per_slot'),
             # One delivery is booked once: a reference can be confirmed in one slot at a time.
             models.UniqueConstraint(fields=['carrier', 'reference'], condition=Q(status='confirmed'),
                                     name='booking_reference_confirmed_once'),

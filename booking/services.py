@@ -117,11 +117,39 @@ def bookable(slot: Slot, now: datetime) -> bool:
     return not slot.confirmed and now < slot.starts_at - cutoff()
 
 
+def slot_taken(slot: Slot) -> bool:
+    return slot.bookings.filter(status=Booking.Status.CONFIRMED).exists()
+
+
+# Which conflict a unique constraint stands for, when a race gets past the checks.
+CONSTRAINT_CONFLICTS = {
+    'booking_one_confirmed_per_slot': ('slot_taken', 'slot'),
+    'booking_reference_confirmed_once': ('reference_already_booked', 'reference'),
+}
+
+
+def conflict_from(error: IntegrityError) -> ConflictError | None:
+    name = getattr(getattr(error.__cause__, 'diag', None), 'constraint_name', None)
+    if name not in CONSTRAINT_CONFLICTS:
+        return None
+    code, field = CONSTRAINT_CONFLICTS[name]
+    detail = ('This slot is already booked.' if code == 'slot_taken'
+              else 'This reference is already booked in another slot.')
+    return ConflictError(code, detail, field=field)
+
+
+@transaction.atomic
 def book(actor: Actor, slot_id: int, reference: str, pallets: int) -> Booking:
-    """Books a free slot for the actor's carrier."""
+    """Books a free slot for the actor's carrier.
+
+    Two requests for one slot queue on a row lock of the slot, so the second one sees the
+    first booking and gets slot_taken. Partial unique constraints in the database stop
+    anything that gets past the checks, such as one delivery booked in two slots at once.
+    """
     if actor.carrier is None:
         raise NotAllowed('carriers_only', 'Only carriers book slots.')
-    slot = Slot.objects.select_related('dock__site').filter(pk=slot_id).first()
+    slot = (Slot.objects.select_for_update(of=('self',)).select_related('dock__site')
+            .filter(pk=slot_id).first())
     if slot is None:
         raise DomainError('unknown_slot', f'There is no slot {slot_id}.', field='slot')
     if not slot.dock.is_active:
@@ -130,7 +158,7 @@ def book(actor: Actor, slot_id: int, reference: str, pallets: int) -> Booking:
     if now >= slot.starts_at - cutoff():
         raise ConflictError('too_late', f'Slots can be booked until {minutes(cutoff())} minutes before they start.',
                             field='slot')
-    if slot.bookings.filter(status=Booking.Status.CONFIRMED).exists():
+    if slot_taken(slot):
         raise ConflictError('slot_taken', 'This slot is already booked.', field='slot')
     if Booking.objects.filter(carrier=actor.carrier, reference=reference, status=Booking.Status.CONFIRMED).exists():
         raise ConflictError('reference_already_booked', f'{reference} is already booked in another slot.',
@@ -138,14 +166,21 @@ def book(actor: Actor, slot_id: int, reference: str, pallets: int) -> Booking:
     try:
         with transaction.atomic():
             return Booking.objects.create(slot=slot, carrier=actor.carrier, reference=reference, pallets=pallets)
-    except IntegrityError:
-        # Another request booked the same reference between the check and the insert.
-        raise ConflictError('reference_already_booked', f'{reference} is already booked in another slot.',
-                            field='reference') from None
+    except IntegrityError as error:
+        conflict = conflict_from(error)
+        if conflict is None:
+            raise
+        raise conflict from None
 
 
+@transaction.atomic
 def cancel(actor: Actor, booking: Booking) -> Booking:
-    """Cancels a booking. Carriers can until the cut-off, planners until the slot ends."""
+    """Cancels a booking. Carriers can until the cut-off, planners until the slot ends.
+
+    The booking row is locked first, so two cancels at once give one 200 and one 409.
+    """
+    booking = (Booking.objects.select_for_update(of=('self',)).select_related('carrier', 'slot__dock__site')
+               .get(pk=booking.pk))
     if booking.status == Booking.Status.CANCELLED:
         raise ConflictError('already_cancelled', 'This booking is already cancelled.')
     now = timezone.now()
