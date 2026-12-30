@@ -1,0 +1,8 @@
+<div class="field">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {% if field.help_text %}<p class="hint" id="{{ field.html_name }}-hint">{{ field.help_text }}</p>{% endif %}
+  {% if field.errors %}<p class="error" id="{{ field.html_name }}-error">{{ field.errors.0 }}</p>{% endif %}
+  <input type="text" name="{{ field.html_name }}" id="{{ field.id_for_label }}" value="{{ field.value|default_if_none:'' }}"
+         {% for name, value in field.field.widget.attrs.items %}{{ name }}="{{ value }}" {% endfor %}
+         {% if field.errors %}aria-invalid="true" aria-describedby="{{ field.html_name }}-error{% if field.help_text %} {{ field.html_name }}-hint{% endif %}"{% elif field.help_text %}aria-describedby="{{ field.html_name }}-hint"{% endif %}>
+</div>

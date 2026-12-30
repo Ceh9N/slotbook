@@ -1,0 +1,14 @@
+{% extends 'web/base.html' %}
+{% block title %}Cancel {{ booking.reference }}{% endblock %}
+{% block main %}
+<section class="panel narrow">
+  <h1>Cancel this booking?</h1>
+  <p><strong>{{ booking.reference }}</strong> at {{ site.code }} dock {{ booking.slot.dock.code }}, {{ when }}.</p>
+  <p class="muted">The slot becomes free for other carriers. This cannot be undone.</p>
+  <form method="post" class="actions">
+    {% csrf_token %}
+    <button class="button danger">Cancel booking</button>
+    <a class="button second" href="{% url 'booking' booking.pk %}">Keep it</a>
+  </form>
+</section>
+{% endblock %}

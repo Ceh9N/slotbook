@@ -181,20 +181,28 @@ def cancel(actor: Actor, booking: Booking) -> Booking:
     """
     booking = (Booking.objects.select_for_update(of=('self',)).select_related('carrier', 'slot__dock__site')
                .get(pk=booking.pk))
-    if booking.status == Booking.Status.CANCELLED:
-        raise ConflictError('already_cancelled', 'This booking is already cancelled.')
     now = timezone.now()
-    slot = booking.slot
-    if actor.plans(slot.dock.site_id):
-        if now >= slot.ends_at:
-            raise ConflictError('slot_over', 'This slot is over, so its booking cannot be cancelled.')
-    elif now >= slot.starts_at - cutoff():
-        raise ConflictError('too_late', f'Bookings can be cancelled until {minutes(cutoff())} minutes before '
-                                        'the slot starts. Ask the site to cancel it.')
+    if problem := cancel_problem(actor, booking, now):
+        raise problem
     booking.status = Booking.Status.CANCELLED
     booking.cancelled_at = now
     booking.save(update_fields=['status', 'cancelled_at'])
     return booking
+
+
+def cancel_problem(actor: Actor, booking: Booking, now: datetime) -> ConflictError | None:
+    """Why the actor cannot cancel this booking now, or None if they can."""
+    if booking.status == Booking.Status.CANCELLED:
+        return ConflictError('already_cancelled', 'This booking is already cancelled.')
+    slot = booking.slot
+    if actor.plans(slot.dock.site_id):
+        if now >= slot.ends_at:
+            return ConflictError('slot_over', 'This slot is over, so its booking cannot be cancelled.')
+        return None
+    if now >= slot.starts_at - cutoff():
+        return ConflictError('too_late', f'Bookings can be cancelled until {minutes(cutoff())} minutes before '
+                                         'the slot starts. Ask the site to cancel it.')
+    return None
 
 
 def minutes(span: timedelta) -> int:

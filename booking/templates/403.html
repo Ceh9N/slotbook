@@ -1,0 +1,9 @@
+{% extends 'web/base.html' %}
+{% block title %}Not allowed{% endblock %}
+{% block main %}
+<section class="panel empty">
+  <h1>Not allowed</h1>
+  <p>Your key does not allow this.</p>
+  <a class="button" href="{% url 'home' %}">Go to your slots</a>
+</section>
+{% endblock %}

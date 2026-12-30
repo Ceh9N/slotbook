@@ -1,0 +1,9 @@
+{% extends 'web/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<section class="panel empty">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  <a class="button" href="{{ back }}">Go back</a>
+</section>
+{% endblock %}

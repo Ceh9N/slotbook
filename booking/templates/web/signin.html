@@ -1,0 +1,20 @@
+{% extends 'web/base.html' %}
+{% block title %}{% if form.errors %}Error: {% endif %}Sign in{% endblock %}
+{% block main %}
+<section class="panel narrow signin">
+  <h1>Sign in</h1>
+  <p class="muted">Use the access key your site contact gave you. It is the same key as for the API.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% with field=form.access_key %}
+    <div class="field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {% if field.errors %}<p class="error" id="key-error">{{ field.errors.0 }}</p>{% endif %}
+      <input type="password" name="{{ field.html_name }}" id="{{ field.id_for_label }}" autocomplete="off" spellcheck="false"
+             {% if field.errors %}aria-invalid="true" aria-describedby="key-error"{% endif %} required>
+    </div>
+    {% endwith %}
+    <button class="button">Sign in</button>
+  </form>
+</section>
+{% endblock %}

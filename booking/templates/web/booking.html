@@ -1,0 +1,24 @@
+{% extends 'web/base.html' %}
+{% block title %}{% if problem %}Error: {% endif %}Booking {{ booking.reference }}{% endblock %}
+{% block main %}
+<p class="back"><a href="{% url 'board-day' site.code board_day %}">Back to {{ site.code }}</a></p>
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% if problem %}<div class="alert" role="alert"><p><strong>{{ problem }}</strong></p></div>{% endif %}
+<section class="panel ticket s-{{ booking.status }}" aria-labelledby="booking-title">
+  <p class="code">{{ site.code }} · dock {{ booking.slot.dock.code }}</p>
+  <h1 id="booking-title">{{ booking.reference }}</h1>
+  <p><span class="tag s-{{ booking.status }}">{{ booking.get_status_display|capfirst }}</span></p>
+  <dl class="facts">
+    <div><dt>Slot</dt><dd>{{ when }}</dd></div>
+    <div><dt>Carrier</dt><dd>{{ booking.carrier.code }}</dd></div>
+    <div><dt>Pallets</dt><dd>{{ booking.pallets }}</dd></div>
+    <div><dt>Booked</dt><dd>{{ created }}</dd></div>
+    {% if cancelled %}<div><dt>Cancelled</dt><dd>{{ cancelled }}</dd></div>{% endif %}
+  </dl>
+</section>
+{% if can_cancel %}
+<a class="button danger" href="{% url 'cancel' booking.pk %}">Cancel booking</a>
+{% elif why_not %}
+<p class="muted">{{ why_not }}</p>
+{% endif %}
+{% endblock %}

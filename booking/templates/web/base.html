@@ -1,0 +1,36 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SlotBook{% endblock %} · SlotBook</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" href="{% static 'img/logo.svg' %}" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="wrap bar-row">
+    <a class="brand" href="{% url 'home' %}"><img src="{% static 'img/logo.svg' %}" alt="" width="28" height="28"> SlotBook</a>
+    {% if who %}
+    <div class="account">
+      <span class="role">{% if who.carrier %}Carrier <strong>{{ who.carrier.code }}</strong>{% endif %}{% if who.carrier and who_plans %} · {% endif %}{% if who_plans %}Planner <strong>{{ who_plans|join:", " }}</strong>{% endif %}</span>
+      <form action="{% url 'signout' %}" method="post">{% csrf_token %}<button class="link-button">Sign out</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% if who %}
+  <nav class="wrap tabs" aria-label="Main">
+    <a href="{% url 'sites' %}"{% if nav == 'slots' %} aria-current="page"{% endif %}>Slots</a>
+    <a href="{% url 'bookings' %}"{% if nav == 'bookings' %} aria-current="page"{% endif %}>{% if who.carrier %}My bookings{% else %}Bookings{% endif %}</a>
+  </nav>
+  {% endif %}
+</header>
+<main id="main" class="wrap" tabindex="-1">
+{% block main %}{% endblock %}
+</main>
+<footer class="wrap foot">
+  <p>Times are shown on each site's own clock.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{% extends 'web/base.html' %}
+{% block title %}Not found{% endblock %}
+{% block main %}
+<section class="panel empty">
+  <h1>Not found</h1>
+  <p>There is nothing at this address, or it belongs to another carrier or site.</p>
+  <a class="button" href="{% url 'home' %}">Go to your slots</a>
+</section>
+{% endblock %}

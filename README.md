@@ -5,8 +5,26 @@ site publishes its opening hours in its own time zone; SlotBook turns them
 into slots that are stored in UTC, so a slot means the same moment for the
 site, the carrier and the server, also on the nights the clocks change.
 
-> In progress. Phase 3 of 5: one slot, one booking, also when requests
-> arrive at the same moment. The screens come next.
+> In progress. Phase 4 of 5: screens for carriers and site planners.
+> Demo data and screenshots come next.
+
+## Screens
+
+Open http://localhost:8085 and sign in with an access key (see
+[Access keys](#access-keys)). The screens are server-rendered HTML with no
+JavaScript and work on a phone.
+
+| Screen | What it is for |
+| --- | --- |
+| Sites | Every site with its local time. |
+| Day board | One local day: a row per start time, a ticket per dock, each *Free*, *Yours*, *Booked* or *Closed*. |
+| Book | A slot's time on the site's clock, and the delivery reference and pallets. |
+| Bookings | Upcoming, or past and cancelled. Carriers see their own, planners their sites'. |
+| Booking | One booking, and cancelling while it is still allowed. |
+
+A carrier sees another carrier's slot only as *Booked*. On a day the clocks
+change, the board says so and shows CET or CEST next to every time. Colours,
+layout and accessibility checks are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## How slots are made
 
@@ -88,7 +106,10 @@ Errors always look the same, with a `field` when one input is at fault:
 | 404 | `not_found`, also for bookings of other carriers or sites |
 | 409 | `slot_taken`, `too_late`, `dock_closed`, `reference_already_booked`, `already_cancelled`, `slot_over` |
 
-Tokens are made with a command. Usernames are pseudonymous:
+### Access keys
+
+One key works for the API and the screens. Keys are made with a command and
+usernames are pseudonymous:
 
 ```bash
 python manage.py api_user carrier7-api --carrier CARRIER-7
@@ -197,9 +218,12 @@ both clock-change nights in Amsterdam and New York, long slots across the
 jump, slots that do not fit before closing, every database constraint,
 comparing instants rather than wall clocks, the length of a local day,
 generating slots again, the commands and their errors, the health checks,
-that the models match the migrations, and the API: tokens, what each role
-can see and do, other carriers' bookings answering 404, the cut-off, pallet
-limits from settings, every error code and its shape.
+that the models match the migrations, the API (tokens, what each role can
+see and do, other carriers' bookings answering 404, the cut-off, pallet
+limits from settings, every error code and its shape) and the screens
+(sign-in with a key and safe redirects, what each role sees on the board, the
+clock change notice, forms with mistakes, 409 and 403 pages, cancelling, CSRF,
+security headers and no inline styles or scripts).
 
 `test_concurrency.py` sends requests from parallel threads, each with its own
 database connection, released together by a barrier: two and eight carriers
@@ -217,16 +241,21 @@ booking/models.py           Sites, docks, hours, slots, bookings and their const
 booking/services.py         Slot generation, booking and cancelling rules
 booking/errors.py           Errors with stable codes
 booking/api/                REST API: views, serializers, error format
+booking/web/                Screens: views, forms, sign-in with an access key
+booking/templates/          Django templates
+booking/static/             CSS and logo, served by WhiteNoise
 booking/management/         generate_slots and api_user commands
 booking/tests/              Tests
 config/                     Django settings and URLs
 docs/RULES.md               Rules, their source, open questions
+docs/DESIGN.md              Screen design and accessibility checks
 k8s/                        Kubernetes manifests and local-up.sh
 ```
 
 ## Tech stack
 
 - Python 3.15, Django 6.1, Django REST framework 3.18
+- Django templates and plain CSS, no JavaScript; WhiteNoise for static files
 - PostgreSQL 17 with `btree_gist`, psycopg 3
 - gunicorn
 - Docker and Kubernetes (kind)
@@ -235,5 +264,9 @@ k8s/                        Kubernetes manifests and local-up.sh
 
 - **PostgreSQL only.** The overlap rule needs range types and GiST indexes,
   so there is no SQLite mode.
-- **Tokens only.** Tokens are made with a command and do not expire. There
-  is no sign-in page or token rotation yet.
+- **Keys do not expire.** Keys are made with a command and there is no
+  rotation yet. Screen sessions end after 12 hours or when the browser closes.
+- **No sign-in throttling.** Wrong keys are not rate limited yet; keys are
+  40 random hex characters.
+- **HTTP locally.** Set `DJANGO_SECURE_COOKIES=1` behind HTTPS so cookies are
+  only sent over it.

@@ -52,7 +52,8 @@ where it comes from:
 
 | Rule | Source |
 | --- | --- |
-| API users sign in with a token. A user books for one carrier, plans one or more sites, or both. | A |
+| API users sign in with a token; the screens take the same token as an access key. A user books for one carrier, plans one or more sites, or both. | A |
+| A screen session ends after 12 hours or when the browser closes. | A |
 | Carriers see every site's slots, but only whether a slot is free, booked or theirs. They never see another carrier's bookings. | A |
 | Planners see the bookings at their own sites, with carrier, reference and pallets, and cannot book. | A |
 | A booking the user cannot see answers 404, so its existence is not revealed. | A |

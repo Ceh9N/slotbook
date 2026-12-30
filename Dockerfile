@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY manage.py .
 COPY config config
 COPY booking booking
+RUN python manage.py collectstatic --noinput -v 0
 RUN useradd --uid 10001 --no-create-home app
 
 # Tests need PostgreSQL: run them with `docker compose --profile test run --rm test`.

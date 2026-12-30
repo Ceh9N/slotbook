@@ -1,0 +1,73 @@
+{% extends 'web/base.html' %}
+{% block title %}{{ site.code }} {{ day_label }}{% endblock %}
+{% block main %}
+<p class="back"><a href="{% url 'sites' %}">All sites</a></p>
+<div class="heading">
+  <div>
+    <p class="code">{{ site.code }} · {{ site.name }}</p>
+    <h1>{{ day_label }}{% if is_today %} <span class="today">Today</span>{% endif %}</h1>
+    <p class="muted">Times in {{ site.time_zone }} ({{ zone }}, {{ offset }})</p>
+  </div>
+  <nav class="day-nav" aria-label="Days">
+    {% if previous %}<a class="button second" href="{% url 'board-day' site.code previous.isoformat %}{% if dock %}?dock={{ dock }}{% endif %}"><span aria-hidden="true">←</span> Previous day</a>{% endif %}
+    {% if not is_today %}<a class="button second" href="{% url 'board-day' site.code today.isoformat %}">Today</a>{% endif %}
+    {% if next %}<a class="button second" href="{% url 'board-day' site.code next.isoformat %}{% if dock %}?dock={{ dock }}{% endif %}">Next day <span aria-hidden="true">→</span></a>{% endif %}
+  </nav>
+</div>
+
+{% if clock_change %}
+<p class="notice warn" role="note"><strong>The clocks change on this day,</strong> from {{ clock_change.0 }} to {{ clock_change.1 }}. Every time below shows its zone.</p>
+{% endif %}
+
+{% if rows %}
+<div class="summary" aria-label="Summary">
+  {% if who.carrier %}
+  <span class="chip s-free">{{ counts.free }} free</span>
+  <span class="chip s-yours">{{ counts.yours }} yours</span>
+  {% else %}
+  <span class="chip s-booked">{{ counts.booked }} booked</span>
+  {% endif %}
+  {% if docks|length > 1 or dock %}
+  <form class="dock-filter" method="get">
+    <label for="dock">Dock</label>
+    <select id="dock" name="dock">
+      <option value="">All docks</option>
+      {% for code in site.docks.all %}{% if code.is_active %}<option value="{{ code.code }}"{% if code.code == dock %} selected{% endif %}>{{ code.code }}</option>{% endif %}{% endfor %}
+    </select>
+    <button class="button second small">Show</button>
+  </form>
+  {% endif %}
+</div>
+{% if who.carrier %}<p class="muted">Book up to {{ cutoff }} minutes before a slot starts.</p>{% endif %}
+
+<ol class="board">
+  {% for row in rows %}
+  <li class="row">
+    <p class="time"><strong>{{ row.start }}</strong>–{{ row.end }}{% if clock_change %} <span class="zone">{{ row.zone }}</span>{% endif %}</p>
+    <ul class="cells">
+      {% for cell in row.cells %}
+      <li>
+        {% if cell.state == 'free' %}
+        <a class="cell s-free" href="{% url 'book' cell.slot.pk %}"><span class="dock">{{ cell.dock }}</span> <span class="state">{{ cell.label }}</span><span class="visually-hidden">: book {{ row.start }} at {{ cell.dock }}</span></a>
+        {% elif cell.state == 'none' %}
+        <span class="cell s-none"><span class="dock">{{ cell.dock }}</span> <span class="state">No slot</span></span>
+        {% elif cell.booking %}
+        <a class="cell s-{{ cell.state }}" href="{% url 'booking' cell.booking.pk %}"><span class="dock">{{ cell.dock }}</span> <span class="state">{{ cell.label }}</span>
+          <span class="who">{% if not who.carrier or cell.state == 'booked' %}{{ cell.booking.carrier.code }} · {% endif %}{{ cell.booking.reference }} · {{ cell.booking.pallets }} pal.</span></a>
+        {% else %}
+        <span class="cell s-{{ cell.state }}"><span class="dock">{{ cell.dock }}</span> <span class="state">{{ cell.label }}</span></span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<div class="panel empty">
+  <h2>No slots on {{ day_label }}</h2>
+  <p>The site is closed that day, or its slots have not been made yet.</p>
+  {% if next %}<a class="button second" href="{% url 'board-day' site.code next.isoformat %}">Next day</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

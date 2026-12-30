@@ -1,0 +1,25 @@
+{% extends 'web/base.html' %}
+{% block title %}Sites{% endblock %}
+{% block main %}
+<h1>Sites</h1>
+{% if cards %}
+<p class="muted lead">Choose a site to see its slots. Each site shows times on its own clock.</p>
+<ul class="cards">
+  {% for card in cards %}
+  <li>
+    <a class="card" href="{% url 'board' card.site.code %}">
+      <span class="code">{{ card.site.code }}</span>
+      <span class="big">{{ card.site.name }}</span>
+      <span class="muted">Now {{ card.now }} {{ card.zone }} · {{ card.site.time_zone }}</span>
+      <span class="muted">{{ card.docks }} dock{{ card.docks|pluralize }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="panel empty">
+  <h2>No sites yet</h2>
+  <p>Your key is not linked to a carrier or a site. Ask your site contact to link it.</p>
+</div>
+{% endif %}
+{% endblock %}
