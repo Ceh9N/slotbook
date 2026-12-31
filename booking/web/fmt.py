@@ -32,11 +32,18 @@ def short_day(value: date) -> str:
     return f'{value:%a} {value.day} {value:%b}'
 
 
+def span(start: datetime, end: datetime, site: Site) -> str:
+    """06:00–06:30 CET, or 02:30 CEST–02:00 CET when the clocks change in between."""
+    start_zone, end_zone = zone(start, site), zone(end, site)
+    if start_zone == end_zone:
+        return f'{clock(start, site)}–{clock(end, site)} {end_zone}'
+    return f'{clock(start, site)} {start_zone}–{clock(end, site)} {end_zone}'
+
+
 def when(slot: Slot) -> str:
     """Wed 30 Dec 2026, 06:00–06:30 CET"""
     site = slot.dock.site
-    local = site.local(slot.starts_at)
-    return f'{day(local.date())}, {clock(slot.starts_at, site)}–{clock(slot.ends_at, site)} {zone(slot.starts_at, site)}'
+    return f'{day(site.local(slot.starts_at).date())}, {span(slot.starts_at, slot.ends_at, site)}'
 
 
 def stamp(instant: datetime | None, site: Site) -> str:

@@ -43,12 +43,12 @@
 <ol class="board">
   {% for row in rows %}
   <li class="row">
-    <p class="time"><strong>{{ row.start }}</strong>–{{ row.end }}{% if clock_change %} <span class="zone">{{ row.zone }}</span>{% endif %}</p>
+    <p class="time"><strong>{{ row.start }}</strong>{% if clock_change and row.end_zone != row.zone %} <span class="zone">{{ row.zone }}</span>{% endif %}–{{ row.end }}{% if clock_change %} <span class="zone">{{ row.end_zone }}</span>{% endif %}</p>
     <ul class="cells">
       {% for cell in row.cells %}
       <li>
         {% if cell.state == 'free' %}
-        <a class="cell s-free" href="{% url 'book' cell.slot.pk %}"><span class="dock">{{ cell.dock }}</span> <span class="state">{{ cell.label }}</span><span class="visually-hidden">: book {{ row.start }} at {{ cell.dock }}</span></a>
+        <a class="cell s-free" href="{% url 'book' cell.slot.pk %}"><span class="dock">{{ cell.dock }}</span> <span class="state">{{ cell.label }}</span><span class="visually-hidden">: book {{ row.start }}{% if clock_change %} {{ row.zone }}{% endif %} at {{ cell.dock }}</span></a>
         {% elif cell.state == 'none' %}
         <span class="cell s-none"><span class="dock">{{ cell.dock }}</span> <span class="state">No slot</span></span>
         {% elif cell.booking %}

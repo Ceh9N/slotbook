@@ -101,6 +101,7 @@ class Row:
     start: str
     end: str
     zone: str
+    end_zone: str  # differs from zone when the clocks change during the slot
     cells: list[Cell] = field(default_factory=list)
 
 
@@ -154,6 +155,7 @@ def board(request, code, day=None):
         row = rows.setdefault(slot.starts_at, Row(start=fmt.clock(slot.starts_at, site),
                                                   end=fmt.clock(slot.ends_at, site),
                                                   zone=fmt.zone(slot.starts_at, site),
+                                                  end_zone=fmt.zone(slot.ends_at, site),
                                                   cells=[Cell(dock=d) for d in docks]))
         row.cells[docks.index(slot.dock.code)] = cell_for(slot, who, site, now)
 

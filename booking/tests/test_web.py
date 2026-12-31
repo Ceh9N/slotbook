@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.templatetags.static import static
@@ -144,6 +144,25 @@ class BoardTest(WebTest):
         self.assertContains(response, 'from CET to CEST')
         self.assertContains(response, '<span class="zone">CET</span>')
         self.assertContains(response, '<span class="zone">CEST</span>')
+
+    def test_when_the_clocks_go_back_each_end_of_a_slot_has_its_own_zone(self):
+        day = date(2027, 10, 31)  # 03:00 CEST becomes 02:00 CET
+        first = datetime(2027, 10, 31, 0, 0, tzinfo=UTC)  # 02:00 CEST
+        for n in range(3):  # 02:00 CEST, 02:30 CEST, 02:00 CET
+            start = first + timedelta(minutes=30 * n)
+            Slot.objects.create(dock=self.d1, starts_at=start, ends_at=start + timedelta(minutes=30))
+        with self.settings(SLOTBOOK={'BOOKING_CUTOFF_MINUTES': 120, 'MAX_PALLETS': 33, 'MAX_DAYS_AHEAD': 3650}):
+            response = self.signed_in(self.alice).get(f'/sites/DC-NORTH/{day}')
+        self.assertContains(response, '<strong>02:00</strong>–02:30 <span class="zone">CEST</span>')
+        self.assertContains(response, '<strong>02:30</strong> <span class="zone">CEST</span>–02:00 '
+                                      '<span class="zone">CET</span>')
+        self.assertContains(response, '<strong>02:00</strong>–02:30 <span class="zone">CET</span>')
+        self.assertContains(response, ': book 02:00 CEST at D1')
+        self.assertContains(response, ': book 02:00 CET at D1')
+        crossing = Slot.objects.get(starts_at=first + timedelta(minutes=30))
+        booking = self.booking(crossing)
+        self.assertContains(self.signed_in(self.alice).get(f'/bookings/{booking.pk}'),
+                            'Sun 31 Oct 2027, 02:30 CEST–02:00 CET')
 
     def test_days_far_away_and_unknown_sites_are_not_found(self):
         client = self.signed_in(self.alice)
