@@ -15,12 +15,15 @@ records the choices behind the screens and how they were checked.
 - **The site's clock, always with its zone.** Every page that shows a time says
   which zone it is in, for example "Times in Europe/Amsterdam (CET, UTC+1)". On
   a day the clocks change, a notice says so and every time shows CET or CEST,
-  because 02:30 can happen twice.
+  because 02:30 can happen twice. A slot across the change shows both ends'
+  zones: 02:30 CEST–02:00 CET.
 - **Carriers see only what is theirs.** Another carrier's slot is just *Booked*:
   no code, no reference. Planners see who booked, what and how much.
 - **Refuse before changing anything.** A slot taken by someone else in the
   meantime answers 409 with a link back to the board. A form with mistakes keeps
   the input and names each problem next to its field.
+- **Made-up data says so.** A demo booking's page says it was made up for
+  the demo, and the API flags it `is_simulated`.
 - **No JavaScript.** Every screen is one HTML page; forms post back to the
   server. The content security policy allows only the site's own CSS and images.
 
@@ -98,7 +101,11 @@ best practices):
   800, 390 and 320 px: no axe findings and no sideways scrolling;
 - with the keyboard only: the first Tab reaches "Skip to content", and a free
   slot can be booked by tabbing to it, typing the reference and pallets and
-  pressing Enter.
+  pressing Enter;
+- with the demo data, for the README screenshots: both boards, the sites,
+  the clock change nights of March and October 2027 and the phone screens,
+  again with no axe findings. On a clock change day a screen reader also
+  hears the zone, as in "book 02:00 CET at D1", so the two 02:00 slots differ.
 
 The automated tests check the same screens without a browser: who sees what,
 status codes, redirects, escaping, the clock change notice, the security

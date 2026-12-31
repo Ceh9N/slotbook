@@ -21,6 +21,7 @@ services:
       POSTGRES_DB: slotbook
       POSTGRES_USER: slotbook
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      SLOTBOOK_DEMO: "1"  # allows manage.py load_demo; never with real data
     command: [sh, -c, "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind=0.0.0.0:8000 --workers=2 --worker-tmp-dir=/tmp --no-control-socket --access-logfile=-"]
     ports: ["127.0.0.1:8085:8000"]
 

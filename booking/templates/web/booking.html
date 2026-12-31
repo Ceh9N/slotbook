@@ -14,6 +14,7 @@
     <div><dt>Pallets</dt><dd>{{ booking.pallets }}</dd></div>
     <div><dt>Booked</dt><dd>{{ created }}</dd></div>
     {% if cancelled %}<div><dt>Cancelled</dt><dd>{{ cancelled }}</dd></div>{% endif %}
+    {% if booking.is_simulated %}<div><dt>Data</dt><dd>Made up for the demo</dd></div>{% endif %}
   </dl>
 </section>
 {% if can_cancel %}

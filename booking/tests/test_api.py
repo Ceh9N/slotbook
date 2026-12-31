@@ -300,3 +300,47 @@ class ApiUserCommandTest(TestCase):
                               (['x', '--carrier', 'bad code'], 'Use 2 to 20 capital letters')]:
             with self.subTest(args), self.assertRaisesMessage(CommandError, message):
                 self.run_command(*args)
+
+
+class SchemaTest(TestCase):
+    """The OpenAPI document at /api/schema is made from the code, so it cannot drift."""
+
+    PATHS = {'/api/me', '/api/sites', '/api/sites/{code}/slots', '/api/bookings', '/api/bookings/{id}',
+             '/api/bookings/{id}/cancel'}
+
+    def schema(self):
+        import yaml
+        response = self.client.get('/api/schema')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response['Content-Type'].startswith('application/vnd.oai.openapi'))
+        return yaml.safe_load(response.content)
+
+    def test_is_public_and_lists_every_endpoint(self):
+        schema = self.schema()
+        self.assertTrue(schema['openapi'].startswith('3.'))
+        self.assertEqual(set(schema['paths']), self.PATHS)
+        operations = [op for path in schema['paths'].values() for op in path.values()]
+        self.assertEqual(len(operations), 7)
+        self.assertTrue(all({'tokenAuth': []} in op['security'] for op in operations))
+        self.assertIn('tokenAuth', schema['components']['securitySchemes'])
+
+    def test_documents_errors_and_what_only_planners_see(self):
+        schema = self.schema()
+        book = schema['paths']['/api/bookings']['post']
+        self.assertEqual(book['operationId'], 'book')
+        self.assertEqual(set(book['responses']), {'201', '400', '401', '403', '409'})
+        self.assertIn('slot_taken', book['responses']['409']['description'])
+        components = schema['components']['schemas']
+        self.assertEqual(set(components['Error']['properties']), {'code', 'detail', 'field'})
+        self.assertEqual(components['Error']['required'], ['code', 'detail'])
+        self.assertIn('booking', components['Slot']['properties'])
+        self.assertNotIn('booking', components['Slot'].get('required', []))
+        self.assertIn('is_simulated', components['Booking']['properties'])
+        self.assertEqual(components['SlotStatusEnum']['enum'], ['free', 'booked', 'yours'])
+
+    def test_also_as_json(self):
+        response = self.client.get('/api/schema?format=json')
+        self.assertEqual(response.json()['info']['title'], 'SlotBook API')
+
+    def test_builds_without_warnings_and_is_valid_openapi(self):
+        call_command('spectacular', '--validate', '--fail-on-warn', stdout=StringIO(), stderr=StringIO())

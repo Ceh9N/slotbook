@@ -38,6 +38,9 @@ spec:
               value: "120"
             - name: SLOTBOOK_MAX_PALLETS
               value: "33"
+            # Allows manage.py load_demo, for this local cluster only. Remove it with real data.
+            - name: SLOTBOOK_DEMO
+              value: "1"
             - name: DJANGO_ALLOWED_HOSTS
               value: localhost,127.0.0.1
             - name: DJANGO_SECRET_KEY

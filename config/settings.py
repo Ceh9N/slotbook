@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     'django.contrib.postgres',
     'rest_framework',
     'rest_framework.authtoken',
+    'drf_spectacular',
     'booking',
 ]
 
@@ -122,6 +123,23 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 50,
     'EXCEPTION_HANDLER': 'booking.api.errors.handle',
     'UNAUTHENTICATED_USER': None,
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+# The OpenAPI document at /api/schema, made from the code.
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'SlotBook API',
+    'DESCRIPTION': (
+        'Book time slots at the loading docks of a warehouse. Times are stored in UTC and also '
+        "given on the site's clock. Send `Authorization: Token <key>` with every request. "
+        'Errors are `{"code", "detail", "field"?}` with a stable `code`.'
+    ),
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'ENUM_NAME_OVERRIDES': {
+        'BookingStatusEnum': 'booking.models.Booking.Status',
+        'SlotStatusEnum': [('free', 'free'), ('booked', 'booked'), ('yours', 'yours')],
+    },
 }
 
 
@@ -141,6 +159,9 @@ SLOTBOOK = {
     'MAX_PALLETS': env_int('SLOTBOOK_MAX_PALLETS', 33),
     # How far ahead the slot list can be asked for.
     'MAX_DAYS_AHEAD': env_int('SLOTBOOK_MAX_DAYS_AHEAD', 60),
+    # Allows `manage.py load_demo`. Never on a database with real data: the demo prints
+    # access keys for its users.
+    'DEMO': env_int('SLOTBOOK_DEMO', 0) == 1,
 }
 
 LOGGING = {
